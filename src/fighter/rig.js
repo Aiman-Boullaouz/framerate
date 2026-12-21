@@ -7,7 +7,7 @@ import { buildPose, JOINTS, KO_FALL } from './poses.js';
 
 export const POSES = [
   'idle', 'walk', 'sidestep', 'jab', 'cross', 'hook', 'elbow', 'knee', 'uppercut', 'hurt', 'launch', 'ko', 'windup', 'blink',
-  'overhand', 'tornado', 'kick', 'stumble', 'dash', 'ready', 'roll', 'sideroll', 'flip', 'sweep', 'counter', 'getup', 'powerhook', 'palm', 'pinned', 'leap',
+  'overhand', 'tornado', 'kick', 'stumble', 'dash', 'ready', 'roll', 'sideroll', 'flip', 'sweep', 'counter', 'getup', 'powerhook', 'palm', 'pinned', 'leap', 'airknee', 'airpunch',
 ];
 
 export const POSE_INFO = {
@@ -40,6 +40,8 @@ export const POSE_INFO = {
   sideroll: '-1..1: sign = direction (left/right), |amount| = progress of a sideways tuck roll',
   flip: 'progress 0..1: back flip, rig lifts itself ~0.35 m',
   leap: 'progress 0..1: deep squat with arms swung back at 0, legs and arms snap to full extension (push-off) at 0.3, lead knee drives up at 0.65, both knees tucked and fists chambered at 1 (callers do the height)',
+  airknee: '0 airborne, arms reaching to grab, right leg cocked back .. 1 flying right knee driven to chest height, hands pulled down, left leg trailing bent (no foot planting)',
+  airpunch: '0 airborne coil, legs tucked, rear fist cocked .. 1 flying right straight extended, lead knee tucked, rear leg trailing (no foot planting)',
   sweep: 'progress 0..1: drops into a crouch with the right leg tucked by 0.24, leg out at 0.3, extended right leg sweeps a full 360 deg at ankle height (forward at 0.4 = contact), tucked by 0.72, rises by 1; the rig applies the yaw itself (callers keep facing fixed)',
 };
 
@@ -47,11 +49,11 @@ const ALIAS = { down: 'ko', fumble: 'stumble', stagger: 'stumble', recover: 'idl
 export const FADE = 0.08;
 const RATE = {
   jab: 60, cross: 55, hook: 50, elbow: 50, knee: 50, uppercut: 45, blink: 40, hurt: 35, launch: 25, windup: 18,
-  overhand: 50, tornado: 50, kick: 50, roll: 60, sideroll: 60, flip: 60, dash: 45, stumble: 30, ready: 20, counter: 40, sweep: 50, getup: 30, powerhook: 50, palm: 50, pinned: 60, leap: 50,
+  overhand: 50, tornado: 50, kick: 50, roll: 60, sideroll: 60, flip: 60, dash: 45, stumble: 30, ready: 20, counter: 40, sweep: 50, getup: 30, powerhook: 50, palm: 50, pinned: 60, leap: 50, airknee: 50, airpunch: 55,
 };
 const ROUGH = {
   jab: 0.8, cross: 0.9, hook: 0.9, elbow: 0.9, knee: 0.9, uppercut: 1, blink: 1, hurt: 0.6, launch: 0.8, windup: 0.5,
-  overhand: 1, tornado: 1, kick: 1, roll: 1, sideroll: 1, flip: 1, dash: 1, stumble: 0.5, ready: 0.6, counter: 0.4, sweep: 1, powerhook: 1, palm: 1, pinned: 0, leap: 1, ko: 0.3, walk: 0.15, sidestep: 0.2,
+  overhand: 1, tornado: 1, kick: 1, roll: 1, sideroll: 1, flip: 1, dash: 1, stumble: 0.5, ready: 0.6, counter: 0.4, sweep: 1, powerhook: 1, palm: 1, pinned: 0, leap: 1, airknee: 0.9, airpunch: 0.9, ko: 0.3, walk: 0.15, sidestep: 0.2,
 };
 const CLAVICLE = 0.2;
 const FLASH = new THREE.Color('#fff4c8');

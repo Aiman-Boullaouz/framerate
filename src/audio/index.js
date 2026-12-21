@@ -112,12 +112,17 @@ const sfx = {
   snap: () => { noise(0.025, 0.7, 'highpass', 3500, 0, 2, 0, 0.001); noise(0.05, 0.4, 'bandpass', 1400, 700, 5, 0.012, 0.001); tone('triangle', 260, 140, 0.16, 0.2, 0.03); },
   page: () => { noise(0.42, 0.24, 'bandpass', 450, 1900, 0.8, 0, 0.14); noise(0.18, 0.08, 'highpass', 3500, 6000, 0.7, 0.12, 0.03); },
   miss: () => { tone('sine', 120, 55, 0.2, 0.4); noise(0.12, 0.22, 'lowpass', 500, 120, 0.7); },
+  pause: () => { tone('sawtooth', 520, 70, 0.28, 0.16); tone('square', 1500, 0, 0.05, 0.08, 0.02); noise(0.05, 0.4, 'highpass', 3000, 0, 1); },
+  unpause: () => tone('sawtooth', 90, 700, 0.18, 0.14),
   tele: () => { tone('square', 1500, 0, 0.06, 0.08); tone('square', 1500, 0, 0.06, 0.08, 0.09); },
+  equip: () => [1320, 1980].forEach((f, i) => { tone('sine', f, 0, 0.26, 0.07, i * 0.07); tone('sine', f * 2, 0, 0.12, 0.02, i * 0.07); }),
+  flick: () => { noise(0.025, 0.035, 'bandpass', 3200, 2400, 1.5, 0, 0.002); tone('sine', 1700, 1500, 0.035, 0.018); },
+  dunk: () => { tone('sine', 150, 95, 0.13, 0.2); noise(0.04, 0.05, 'lowpass', 700, 250, 0.7); },
 };
 
 export function initAudio(game) {
   const own = (f) => f === (game.local || game.fighters[0]);
-  addEventListener('keydown', unlock);
+  addEventListener('keydown', unlock, true);
   addEventListener('pointerdown', unlock);
   on('codeKey', ({ fighter }) => sfx.pencil(own(fighter) ? 1 : 0.45));
   on('codeFail', ({ fighter }) => own(fighter) && sfx.buzz());
@@ -136,6 +141,7 @@ export function initAudio(game) {
     if (id === 'titleDrop' && launch) sfx.hop();
     if (id === 'overhandDrop') { sfx.slam(); sfx.crowd(0.5); return; }
     if (id === 'echoPincer') sfx.echo();
+    if (id === 'freezeFrame') { if (!attacker.mem.combos.run.landed) sfx.pause(); else if (heavy) sfx.unpause(); }
     sfx.hit(heavy);
     if (heavy) sfx.crowd(0.5);
   });
@@ -150,4 +156,8 @@ export function initAudio(game) {
   on('ko', () => { sfx.bell(); sfx.boom(); sfx.crowd(1.6); });
   on('roundStart', sfx.tele);
   on('fight', () => { sfx.bell(); sfx.crowd(1); });
+  on('loadoutEquip', sfx.equip);
+  on('loadoutComplete', sfx.chime);
+  on('loadoutFull', sfx.dunk);
+  on('loadoutNav', sfx.flick);
 }

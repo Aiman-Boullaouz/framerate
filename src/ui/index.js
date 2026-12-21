@@ -144,6 +144,7 @@ export function initUI(game, cam) {
 function build(moves) {
   deckOf = moves;
   deck.innerHTML = '';
+  deck.style.zoom = moves.length > 6 ? 0.88 : '';
   const rows = {};
   for (const t of TIERS) if (moves.some((c) => c.tier === t)) rows[t] = div(div(deck, 'grp', `<small>${t.toUpperCase()}</small>`), 'row');
   cards = moves.map((c) => {
@@ -205,7 +206,7 @@ export function updateUI(dt, game) {
   codebox.classList.toggle('fail', failT > 0);
 
   if (game.phase === 'ko' && game.phaseT > 1 && !result.classList.contains('on')) {
-    const head = game.spectating ? `${game.winner?.name ?? 'NOBODY'} WINS` : game.winner === p ? 'YOU WIN!' : 'YOU LOSE';
+    const head = !game.winner ? 'DRAW' : game.spectating ? `${game.winner.name} WINS` : game.winner === p ? 'YOU WIN!' : 'YOU LOSE';
     result.innerHTML = head + (game.mode === 'online' ? '' : '<small>press R for a rematch</small>');
     result.classList.add('on');
   }

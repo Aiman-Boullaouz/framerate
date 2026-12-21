@@ -14,9 +14,9 @@ const END = KICK_T + 0.55;
 const JAB = CONTACT.jab ?? 1;
 const KICK_C = CONTACT.kick ?? 1;
 const REACH = 1.1;
-const PINCER = { dmg: 4, noKO: true, stun: 1, knockback: 0, hitstopMs: 110, shake: 14 };
-const ECHO = { dmg: 4, noKO: true, stun: 1, knockback: 0, hitstopMs: 70, shake: 10 };
-const KICK = { dmg: 6, launch: 11, knockback: 3, hitstopMs: 160, shake: 22, heavy: true };
+const PINCER = { dmg: 5, noKO: true, stun: 1, knockback: 0, hitstopMs: 110, shake: 14 };
+const ECHO = { dmg: 5, noKO: true, stun: 1, knockback: 0, hitstopMs: 70, shake: 10 };
+const KICK = { dmg: 10, launch: 11, knockback: 3, hitstopMs: 160, shake: 22, heavy: true };
 
 export function plan(a, b, c) {
   const e = a.pos.clone().setY(0);

@@ -1,4 +1,5 @@
 import { on } from '../core/events.js';
+import { load, save } from '../core/store.js';
 
 export const ARROW = { U: '↑', D: '↓', L: '←', R: '→' };
 export const INFO = {
@@ -46,7 +47,7 @@ function sync() {
 
 export function initPracticeUI(g) {
   game = g;
-  open = localStorage.getItem(KEY) !== '0';
+  open = load(KEY) !== '0';
   root = document.getElementById('ui');
   const style = document.createElement('style');
   style.textContent = CSS;
@@ -63,7 +64,7 @@ export function initPracticeUI(g) {
   on('toggleHelp', () => {
     if (game.mode !== 'practice') return;
     open = !open;
-    localStorage.setItem(KEY, open ? '1' : '0');
+    save(KEY, open ? '1' : '0');
     sync();
   });
 }

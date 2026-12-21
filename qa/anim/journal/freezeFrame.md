@@ -1,0 +1,2 @@
+pass 1 | first build: palm/pinned poses, freeze tint + bracket sprite, flurry, powerhook | palm pose y -0.12 pushed feet 4 cm under floor, 831 r/s single-frame palm pop, bracket sprite cluttered panels | keep | fix
+pass 2 | palm y to <= -0.04, contact ease snap->out, bracket WIDE_LAYER only, powerhook hold at FIN_T-0.04, panel cams reworked | slide 0.037/0.031 m, palm spike #15-16 hit #17, jab/cross/hook/powerhook hit within +1 of extension, miss at dist 3 whiffs and ends | keep | stop

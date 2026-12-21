@@ -23,9 +23,9 @@ const LAUNCH = 12;
 const DROP = 16;
 const CAM_LIM = 6.8;
 const AIR = [
-  { pose: 'knee', d: 0.55, an: 0, lift: 0.1 },
-  { pose: 'cross', d: 0.8, an: 0.7, lift: 0.1 },
-  { pose: 'elbow', d: 0.65, an: -0.7, lift: 0.1 },
+  { pose: 'airknee', d: 0.55, an: 0, lift: 0.1 },
+  { pose: 'airpunch', d: 0.8, an: 0.7, lift: 0.1 },
+  { pose: 'uppercut', d: 0.55, an: -0.7, lift: 0.1 },
   { pose: 'tornado', d: 0.95, an: 0, lift: 0.3 },
 ];
 const HIT_R = 1.0;
@@ -98,7 +98,7 @@ export function plan(a, b, c) {
   const frames = [
     { t: 0, x: sp.x, z: sp.z, yaw: face, pose: 'windup', amount: 0, project: false },
     { t: CHARGE - 0.02, x: sp.x, z: sp.z, yaw: face, pose: 'windup', amount: 1, project: false },
-    { t: CHARGE, x: sp.x, z: sp.z, yaw: face, pose: 'blink', amount: 1, project: false },
+    { t: CHARGE, x: sp.x, z: sp.z, yaw: face, pose: 'uppercut', amount: 0, hidden: true, project: false },
     fr(TL - UPPER - COIL, at0, 'uppercut', 0, true),
     fr(TL - UPPER, at0, 'uppercut', 0.08),
     fr(TL, at0, 'uppercut', CONTACT.uppercut, true),
@@ -119,7 +119,7 @@ export function plan(a, b, c) {
   const tail = [];
   const cams = [
     riseCam(a, b),
-    faceCam(b, { yaw: 0.5, dist: 2.2, h: -0.2, look: 1.3, fov: 46 }),
+    faceCam(b, { yaw: 1.9, dist: 2.8, h: -0.6, look: 1.0, fov: 50 }),
     faceCam(a, { yaw: -0.8, dist: 2.2, h: 2.2, look: 1.0, fov: 46 }),
     orbitCam(T, { r: 2.4, h: h[0] + 4.5, yaw: th, spin: 0.9, look: h[0] + 1, fov: 50 }),
   ];
@@ -136,6 +136,7 @@ export function plan(a, b, c) {
       t, x: T.x, z: T.z, r: HIT_R, opts: { color: c.color, ...AIR_HIT },
       onHit: (run) => {
         run.b.pos.y = y;
+        run.b.pose.name = 'launch';
         crackPanels(cams, run.landed);
       },
     });
@@ -193,7 +194,7 @@ export function plan(a, b, c) {
       run: () => {
         const core = chest(sp);
         for (let j = 0; j < 3; j++) {
-          const an = rand(0, TAU), r = rand(1.4, 2.4);
+          const an = rand(0, TAU), r = rand(0.9, 1.6);
           const p = new THREE.Vector3(sp.x + Math.sin(an) * r, 0.05, sp.z + Math.cos(an) * r);
           spawnStreak(p, p.clone().lerp(core, 0.4), { fighter: a, width: 0.03, life: 0.2 });
         }

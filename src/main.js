@@ -7,7 +7,7 @@ import { initRender, resizeRender, renderFrame } from './render/index.js';
 import { initCamera, updateCamera } from './combat/camera.js';
 import { initUI, updateUI } from './ui/index.js';
 import { initTitle, updateTitle } from './ui/title.js';
-import { menu, pause, lobby } from './ui/menu.js';
+import { menu, pause, lobby, covered } from './ui/menu.js';
 import * as net from './net/net.js';
 import { createLockstep } from './net/lockstep.js';
 import { seedRng } from './core/rng.js';
@@ -36,6 +36,7 @@ menu.onPlayCPU = ({ difficulty = 'normal', loadout }) => {
   online(false);
   setDifficulty(difficulty);
   setLoadout(game.fighters[0], loadout);
+  seedRng((Math.random() * 2 ** 32) >>> 0);
   setLoadout(game.fighters[1], randomLoadout());
   startRound(game);
 };
@@ -83,7 +84,12 @@ lobby.onMatch = (m, slot) => {
   game.frame = 0;
   ls = createLockstep({ game, slot, delay: m.delay, send: net.send, step: (i) => stepGame(game, SIM_DT, i) });
 };
-lobby.onMatchEnd = () => {
+lobby.onMatchEnd = (m) => {
+  if (match && game.phase !== 'ko') {
+    game.winner = game.fighters[[match.p1, match.p2].indexOf(m.winner)] ?? null;
+    game.phase = 'ko';
+    game.phaseT = 1;
+  }
   ls = match = null;
   game.netWaiting = false;
   outro = 2.5;
@@ -99,7 +105,10 @@ net.on('desync', (m) => console.warn('desync at frame', m.f));
 on('ko', ({ winner }) => {
   if (match && !game.spectating) net.send({ t: 'result', match: match.id, winner: winner === game.fighters[0] ? match.p1 : match.p2 });
 });
-pause.onForfeit = () => net.send({ t: 'forfeit' });
+pause.onForfeit = () => {
+  net.send({ t: 'forfeit' });
+  net.send({ t: 'ready', on: false });
+};
 
 function resize() {
   const w = innerWidth, h = innerHeight;
@@ -119,8 +128,10 @@ const draw = (real = SIM_DT) => {
   time.rawDt = real;
   updateCamera(real, game);
   test?.aim?.(camera);
-  updateTitle(real, game);
-  renderFrame(game);
+  if (!covered()) {
+    updateTitle(real, game);
+    renderFrame(game);
+  }
   updateUI(real, game);
 };
 const test = installTestHooks({ game, advance, draw, renderer, camera, startRound });

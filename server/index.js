@@ -2,24 +2,40 @@ import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { extname, join, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { gzipSync } from 'node:zlib';
 import { WebSocketServer } from 'ws';
 import { PRESET, validLoadout } from '../src/combos/loadout.js';
 
 const PORT = Number(process.env.PORT) || 8787;
-const DELAY = 3;
-const NEXT_DELAY = 3000;
+const DELAY = [3, 12];
+const FRAME_MS = 1000 / 60;
+const NEXT_DELAY = 7000;
 const CODE_LEN = 4;
 const ALPHA = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const MODES = ['private', 'koth', 'bracket'];
+const PING_MS = 5000;
+const DEAD_MS = 30000;
+const IDLE_MS = 20000;
+const MAX_MISSES = 20;
+const GZIP = ['.html', '.js', '.css', '.json', '.svg'];
 const DIST = fileURLToPath(new URL('../dist/', import.meta.url));
+const ASSETS = join(DIST, 'assets');
+const zipped = new Map();
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.png': 'image/png', '.jpg': 'image/jpeg', '.svg': 'image/svg+xml', '.glb': 'model/gltf-binary', '.wav': 'audio/wav', '.mp3': 'audio/mpeg', '.ogg': 'audio/ogg', '.ico': 'image/x-icon', '.woff2': 'font/woff2' };
 
 const http = createServer(async (req, res) => {
   try {
     const path = normalize(join(DIST, decodeURIComponent(new URL(req.url, 'http://x').pathname)));
     const file = path.startsWith(DIST) && extname(path) ? path : join(DIST, 'index.html');
-    const body = await readFile(file);
-    res.writeHead(200, { 'content-type': TYPES[extname(file)] || 'application/octet-stream' }).end(body);
+    const ext = extname(file), immutable = file.startsWith(ASSETS);
+    let body = await readFile(file);
+    const headers = { 'content-type': TYPES[ext] || 'application/octet-stream', 'cache-control': immutable ? 'public, max-age=31536000, immutable' : 'no-cache' };
+    if (GZIP.includes(ext) && /\bgzip\b/.test(req.headers['accept-encoding'] ?? '')) {
+      body = (immutable && zipped.get(file)) || gzipSync(body);
+      if (immutable) zipped.set(file, body);
+      Object.assign(headers, { 'content-encoding': 'gzip', vary: 'accept-encoding' });
+    }
+    res.writeHead(200, headers).end(body);
   } catch {
     res.writeHead(404).end('not found (run npm run build)');
   }
@@ -27,19 +43,47 @@ const http = createServer(async (req, res) => {
 
 const wss = new WebSocketServer({ server: http, path: '/ws', maxPayload: 4096 });
 const rooms = new Map();
+const clients = new Set();
 let nextId = 1;
 let nextMatch = 1;
 
 wss.on('connection', (ws) => {
-  const c = { id: nextId++, name: 'Player', ws, room: null, ready: false, wins: 0, streak: 0, loadout: PRESET };
+  const c = { id: nextId++, name: 'Player', ws, room: null, ready: false, wins: 0, streak: 0, loadout: PRESET, misses: 0, pingAt: Date.now(), pongAt: Date.now(), rtt: null };
   send(c, { t: 'welcome', id: c.id });
   ws.on('message', (data) => {
     let m;
     try { m = JSON.parse(data); } catch { return; }
-    if (m && typeof m === 'object') handle(c, m);
+    if (!m || typeof m !== 'object') return;
+    try { handle(c, m); } catch (e) { console.error(e); }
   });
+  ws.ping();
+  ws.on('pong', () => {
+    c.pongAt = Date.now();
+    const rtt = c.pongAt - c.pingAt;
+    c.rtt = c.rtt == null ? rtt : c.rtt * 0.7 + rtt * 0.3;
+  });
+  ws.on('error', () => {});
   ws.on('close', () => leave(c));
+  clients.add(c);
+  ws.on('close', () => clients.delete(c));
 });
+
+setInterval(() => {
+  const now = Date.now();
+  for (const c of clients) {
+    if (now - c.pongAt > DEAD_MS) c.ws.terminate();
+    else (c.pingAt = now), c.ws.ping();
+  }
+}, PING_MS);
+
+setInterval(() => {
+  const now = Date.now();
+  for (const r of rooms.values()) {
+    const m = r.match;
+    if (!m || now - Math.max(...m.at) < IDLE_MS || m.last[0] === m.last[1]) continue;
+    endMatch(r, m.last[0] > m.last[1] ? m.p1 : m.p2);
+  }
+}, 1000);
 
 http.listen(PORT, () => console.log(`Framerate server on http://localhost:${PORT} (ws /ws)`));
 
@@ -47,9 +91,10 @@ function handle(c, m) {
   const r = c.room;
   const s = slot(c, r);
   const int = (v) => Number.isInteger(v);
+  const str = (v) => (typeof v === 'string' ? v : '');
   switch (m.t) {
     case 'hello':
-      c.name = String(m.name ?? '').trim().slice(0, 16) || c.name;
+      c.name = str(m.name).trim().slice(0, 16) || c.name;
       if (r) sendRoom(r);
       break;
     case 'loadout':
@@ -62,8 +107,11 @@ function handle(c, m) {
       joinRoom(c, makeRoom(m.mode));
       break;
     case 'join': {
-      const room = rooms.get(String(m.code ?? '').trim().toUpperCase());
-      if (!room) return error(c, 'no such room');
+      const room = rooms.get(str(m.code).trim().toUpperCase());
+      if (!room) {
+        if (++c.misses > MAX_MISSES) c.ws.close();
+        return error(c, 'no such room');
+      }
       if (room === r) return;
       leave(c);
       joinRoom(c, room);
@@ -81,18 +129,25 @@ function handle(c, m) {
       break;
     case 'input':
       if (s < 0 || !int(m.f) || !int(m.b)) return;
+      const { last, at } = r.match;
+      if (m.f !== last[s] + 1 || m.f > last[1 - s] + r.match.delay + 2) return;
+      last[s] = m.f;
+      at[s] = Date.now();
       r.match.log.push([m.f, s, m.b]);
       broadcast(r, { t: 'input', f: m.f, s, b: m.b }, c);
       break;
     case 'hash': {
-      if (s < 0 || !int(m.f) || typeof m.h !== 'number') return;
+      if (s < 0 || !int(m.f) || typeof m.h !== 'number' || m.f % 60 || m.f > r.match.last[s] + 1) return;
       const hashes = r.match.hashes;
       const e = hashes.get(m.f) ?? [];
+      if (e[s] !== undefined) return;
       e[s] = m.h;
       hashes.set(m.f, e);
       if (e[1 - s] === undefined) return;
       hashes.delete(m.f);
-      if (e[0] !== e[1]) broadcast(r, { t: 'desync', f: m.f });
+      if (e[0] === e[1]) break;
+      broadcast(r, { t: 'desync', f: m.f });
+      endMatch(r, null);
       break;
     }
     case 'result': {
@@ -224,8 +279,11 @@ function advance(r) {
 }
 
 function startMatch(r, p1, p2) {
-  const loadouts = [p1, p2].map((id) => r.players.find((p) => p.id === id).loadout);
-  r.match = { id: nextMatch++, seed: (Math.random() * 2 ** 31) | 0, p1, p2, loadouts, delay: DELAY, results: [], hashes: new Map(), log: [] };
+  const pair = [p1, p2].map((id) => r.players.find((p) => p.id === id));
+  const loadouts = pair.map((p) => p.loadout);
+  const oneWay = (pair[0].rtt ?? 100) / 2 + (pair[1].rtt ?? 100) / 2;
+  const delay = Math.min(DELAY[1], Math.max(DELAY[0], Math.ceil(oneWay / FRAME_MS) + 2));
+  r.match = { id: nextMatch++, seed: (Math.random() * 2 ** 31) | 0, p1, p2, loadouts, delay, results: [], hashes: new Map(), log: [], last: [delay - 1, delay - 1], at: [Date.now(), Date.now()] };
   r.state = 'running';
   broadcast(r, matchMsg(r));
   sendRoom(r);
@@ -242,8 +300,7 @@ function endMatch(r, winner) {
   if (l) l.streak = 0;
   if (r.mode === 'private') r.state = 'lobby';
   if (r.mode === 'koth') {
-    const king = winner ?? m.p1;
-    r.king = present(r, king) ? king : null;
+    r.king = present(r, winner) ? winner : null;
     for (const id of [m.p1, m.p2]) if (id !== r.king && present(r, id)) r.queue.push(id);
   }
   if (r.mode === 'bracket' && winner !== null) Object.assign(r.cur, { winner, done: true });

@@ -1,7 +1,7 @@
 import { emptyIntent } from '../core/input.js';
 import { ARENA, FIGHTER } from '../core/config.js';
 import { isTyping } from '../core/fighter.js';
-import { on } from '../core/events.js';
+import { on as listen } from '../core/events.js';
 import { clamp } from '../core/math.js';
 import { rng } from '../core/rng.js';
 
@@ -44,6 +44,7 @@ export function createCPU(self, foe) {
     }
     return m;
   }
+  const on = (n, fn) => listen(n, (e) => self.controller === 'cpu' && fn(e));
   const setMode = (m, mode, t, hits = 0) => Object.assign(m, { mode, t, hits });
   const ready = (id) => self.moves.find((c) => c.id === id && (c.ult ? self.meter >= 100 : self.cooldowns[id] <= 0));
 

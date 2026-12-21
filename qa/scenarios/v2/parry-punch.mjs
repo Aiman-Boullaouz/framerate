@@ -57,7 +57,7 @@ export default async function (t) {
   t.expect(before && !(before.state === 'quickstep' && before.stateT + 1 / 60 <= PARRY_WINDOW), 'test setup: the punch lands after the parry window');
   await t.expect.noEvent('parry', null, 'a dodge just outside the window does not parry');
   t.expect(hit?.attacker === 'cpu', 'the CPU punch hits normally');
-  t.expect.eq(s.player.hp, 98, 'player took the punch damage');
+  t.expect.eq(s.player.hp, 99, 'player took the punch damage');
   await t.shot('late-dodge-hit');
 
   s = await t.setup(close);

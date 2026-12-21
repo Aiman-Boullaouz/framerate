@@ -1,14 +1,14 @@
 import { rng } from '../core/rng.js';
 
 export const MOVES = [
-  { id: 'overhandDrop', name: 'OVERHAND DROP', code: ['U', 'U'], cd: 3, color: '#3b3b40', ult: false, tier: 'quick' },
-  { id: 'tornadoKick', name: 'TORNADO KICK', code: ['L', 'R'], cd: 4, color: '#3b3b40', ult: false, tier: 'quick' },
-  { id: 'legSweep', name: 'LEG SWEEP', code: ['D', 'L'], cd: 4, color: '#3b3b40', ult: false, tier: 'quick' },
+  { id: 'overhandDrop', name: 'OVERHAND DROP', code: ['U', 'U'], cd: 5, color: '#3b3b40', ult: false, tier: 'quick' },
+  { id: 'tornadoKick', name: 'TORNADO KICK', code: ['L', 'R'], cd: 3, color: '#3b3b40', ult: false, tier: 'quick' },
+  { id: 'legSweep', name: 'LEG SWEEP', code: ['D', 'L'], cd: 3, color: '#3b3b40', ult: false, tier: 'quick' },
   { id: 'flashStep', name: 'FLASH STEP', code: ['R', 'R', 'U'], cd: 4, color: '#2f6fe0', ult: false, tier: 'mid' },
   { id: 'risingStar', name: 'RISING STAR', code: ['D', 'D', 'U'], cd: 6, color: '#e0861e', ult: false, tier: 'mid' },
   { id: 'counterFrame', name: 'COUNTER FRAME', code: ['U', 'L', 'D'], cd: 8, color: '#3b3b40', ult: false, tier: 'mid' },
   { id: 'phantomRush', name: 'PHANTOM RUSH', code: ['D', 'R', 'D', 'R'], cd: 15, color: '#7b4fd6', ult: false, tier: 'heavy' },
-  { id: 'echoPincer', name: 'ECHO PINCER', code: ['L', 'D', 'R', 'U'], cd: 14, color: '#3b3b40', ult: false, tier: 'heavy' },
+  { id: 'echoPincer', name: 'ECHO PINCER', code: ['L', 'D', 'R', 'U'], cd: 12, color: '#3b3b40', ult: false, tier: 'heavy' },
   { id: 'freezeFrame', name: 'FREEZE FRAME', code: ['U', 'R', 'D', 'R'], cd: 14, color: '#3ba7c9', ult: false, tier: 'heavy' },
   { id: 'ultimate', name: 'MIRAGE STORM', code: ['U', 'D', 'L', 'R', 'U', 'D'], cd: 0, color: '#d0342c', ult: true, tier: 'ult' },
   { id: 'titleDrop', name: 'TITLE DROP', code: ['D', 'U', 'R', 'L', 'D', 'U'], cd: 0, color: '#b8327a', ult: true, tier: 'ult' },

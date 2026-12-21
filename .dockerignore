@@ -1,0 +1,9 @@
+node_modules
+dist
+qa
+.git
+.claude
+.env*
+.DS_Store
+fly.toml
+Dockerfile

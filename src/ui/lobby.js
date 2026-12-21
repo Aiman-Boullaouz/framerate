@@ -1,8 +1,10 @@
 import * as net from '../net/net.js';
-import { makeScreen, openScreen, closeScreen, closeAll, esc, menu, openLoadout, savedLoadout } from './menu.js';
+import { makeScreen, openScreen, closeScreen, closeAll, esc, menu } from './menu.js';
+import { openLoadout, savedLoadout } from './picker.js';
+import { load, save } from '../core/store.js';
 
 const MODES = { private: 'PRIVATE ROOM', koth: 'KING OF THE HILL', bracket: 'TOURNAMENT' };
-let el, home, roomEl, status, banner, connected = false, wired = false;
+let el, home, roomEl, status, banner, connected = false, wired = false, left = false;
 
 const name = () => (el.querySelector('.mn-name').value.trim() || 'FIGHTER').slice(0, 12).toUpperCase();
 const who = (id) => (id == null ? 'BYE' : esc(lobby.room?.players.find((p) => p.id === id)?.name ?? id));
@@ -27,24 +29,26 @@ function render() {
   const focus = document.activeElement?.dataset?.a;
   const me = r.players.find((p) => p.id === lobby.id);
   const queue = (r.queue ?? []).map((q) => who(q?.id ?? q));
-  const champ = r.champion ?? (r.state === 'done' ? r.winner : null);
+  const champ = r.bracket?.champion ?? r.king ?? null;
   roomEl.innerHTML = `<h2>${MODES[r.mode] ?? esc(r.mode)}</h2>
 <button class="mn-big" data-a="copy">${esc(r.code)}</button><p class="mn-small">ROOM CODE · CLICK TO COPY</p>
-${champ != null ? `<div class="mn-champ">CHAMPION: ${who(champ)}</div>` : ''}
+${champ != null ? `<div class="mn-champ">${r.mode === 'koth' ? 'KING' : 'CHAMPION'}: ${who(champ)}</div>` : ''}
 <table class="mn-players"><tr><th>FIGHTER</th><th></th><th>WINS</th><th>STREAK</th></tr>${r.players.map((p) => `<tr class="${p.id === lobby.id ? 'mn-me' : ''}"><td>${esc(p.name)}${p.id === r.host ? ' <i>HOST</i>' : ''}</td><td>${p.ready ? '<b class="mn-ready">READY</b>' : ''}</td><td>${p.wins ?? 0}</td><td>${p.streak ?? 0}</td></tr>`).join('')}</table>
 ${queue.length ? `<h3>QUEUE</h3><p class="mn-queue">${queue.join(' → ')}</p>` : ''}
-${r.mode === 'bracket' ? bracketHtml(r.bracket) : ''}
+${r.mode === 'bracket' ? bracketHtml(r.bracket?.rounds) : ''}
 <div class="mn-row"><button data-a="ready">${me?.ready ? 'NOT READY' : 'READY'}</button><button data-a="loadout">LOADOUT</button>${r.mode !== 'private' && r.host === lobby.id ? '<button data-a="start">START</button>' : ''}<button data-a="leave">LEAVE ROOM</button></div>`;
-  if (!document.activeElement?.closest('.mn-setup')) (roomEl.querySelector(`[data-a="${focus}"]`) ?? roomEl.querySelector('[data-a=ready]')).focus();
+  if (!document.activeElement?.closest('.pk')) (roomEl.querySelector(`[data-a="${focus}"]`) ?? roomEl.querySelector('[data-a=ready]')).focus();
 }
 
 function onRoom(r) {
+  if (left) return;
   lobby.room = r;
   say('');
   if (el) render();
 }
 
 function onMatch(m) {
+  if (left) return;
   lobby.match = m;
   lobby.slot = m.p1 === lobby.id ? 0 : m.p2 === lobby.id ? 1 : null;
   banner.innerHTML = lobby.slot == null ? `SPECTATING · ${who(m.p1)} VS ${who(m.p2)}` : '';
@@ -74,7 +78,7 @@ function reset() {
 }
 
 function go(msg) {
-  localStorage.setItem('framerate-name', name());
+  save('framerate-name', name());
   if (!connected) {
     say('CONNECTING…');
     if (!wired) {
@@ -94,9 +98,10 @@ function go(msg) {
     }
     net.connect();
     connected = true;
-    net.send({ t: 'hello', name: name() });
     net.send({ t: 'loadout', moves: savedLoadout() });
   }
+  left = false;
+  net.send({ t: 'hello', name: name() });
   say('…');
   net.send(msg);
 }
@@ -127,7 +132,7 @@ function build() {
   home = el.querySelector('.mn-home');
   roomEl = el.querySelector('.mn-room');
   status = el.querySelector('.mn-status');
-  el.querySelector('.mn-name').value = localStorage.getItem('framerate-name') ?? '';
+  el.querySelector('.mn-name').value = load('framerate-name') ?? '';
   el.addEventListener('click', click);
   banner = document.createElement('div');
   banner.className = 'mn-spec';
@@ -152,9 +157,11 @@ export const lobby = {
     render();
   },
   hide() {
+    if (!lobby.room) left = true;
     if (el) closeScreen(el);
   },
   leave() {
+    left = true;
     if (connected) net.send({ t: 'leave' });
     reset();
     exit();

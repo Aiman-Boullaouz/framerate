@@ -16,7 +16,7 @@ const END = HIT + 0.75;
 const LIFT = 0.25;
 const GAP = 0.8;
 const REACH = 1.3;
-const BLOW = { dmg: 14, launch: 10, knockback: 7, stun: 0.6, hitstopMs: 260, shake: 30, heavy: true, parryable: false };
+const BLOW = { dmg: 18, launch: 10, knockback: 7, stun: 0.6, hitstopMs: 260, shake: 30, heavy: true, parryable: false };
 
 const at = (t, v, yaw, pose, amount = 1, project = true) => ({ t, x: v.x, z: v.z, yaw, pose, amount, project });
 
