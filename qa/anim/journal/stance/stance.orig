@@ -1,0 +1,37 @@
+function stance(t) {
+  const b = Math.sin(t * 6.2), h = Math.abs(Math.sin(t * 6.2));
+  return {
+    y: 0.035 * h,
+    spin: [0, 0, 0],
+    hips: [0.04, -0.55, 0],
+    spine: [0.16 + b * 0.02, 0.4, 0],
+    head: [-0.1, 0.15, 0],
+    lSh: [-1.25, -0.2, 0.15], lEl: [-1.1, 0, 0],
+    rSh: [-0.7, 0.5, -0.35], rEl: [-2.1, 0, 0],
+    lLeg: [-0.6, 0, 0.2], lKnee: [0.8 + (1 - h) * 0.3, 0, 0],
+    rLeg: [0.3, 0, -0.26], rKnee: [0.7 + (1 - h) * 0.3, 0, 0],
+  };
+}
+
+function keys(p, a, ks) {
+    case 'walk': {
+      const m = Math.min(1, Math.abs(a));
+      const hop = Math.abs(Math.sin(phase)) * m;
+      p.y = 0.05 * hop;
+      p.lLeg[0] -= s * 0.35 * m; p.rLeg[0] += s * 0.35 * m;
+      p.lKnee[0] += Math.max(0, c) * 0.6 * m; p.rKnee[0] += Math.max(0, -c) * 0.6 * m;
+      p.spine[0] += 0.1 * a; p.spine[1] += s * 0.1 * m;
+      p.lSh[0] += s * 0.18 * m; p.rSh[0] -= s * 0.12 * m;
+      p.head[0] -= 0.05 * a;
+      break;
+    }
+    case 'sidestep': {
+      const m = Math.min(1, Math.abs(a)), d = Math.sign(a) || 1;
+      p.y = 0.06 * Math.abs(s) * m;
+      p.spine[2] = -0.18 * d * m; p.head[2] = 0.1 * d * m;
+      p.hips[2] = 0.08 * d * m;
+      p.lLeg[2] = 0.16 + 0.35 * Math.max(0, s) * m; p.rLeg[2] = -0.2 - 0.35 * Math.max(0, -s) * m;
+      p.lKnee[0] += 0.2 + Math.max(0, -s) * 0.4 * m; p.rKnee[0] += 0.2 + Math.max(0, s) * 0.4 * m;
+      p.lSh[2] += 0.15 * m; p.rSh[2] -= 0.15 * m;
+      break;
+    }

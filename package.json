@@ -1,0 +1,24 @@
+{
+  "name": "sketch-brawler",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "smoke": "node scripts/smoke.mjs",
+    "qa": "node scripts/qa.mjs",
+    "server": "node server/index.js",
+    "start": "vite build && node server/index.js",
+    "anim": "node scripts/qa.mjs qa/anim/move.mjs"
+  },
+  "dependencies": {
+    "three": "^0.187.0",
+    "ws": "^8.23.4"
+  },
+  "devDependencies": {
+    "playwright": "^1.66.1",
+    "vite": "^8.4.4"
+  }
+}

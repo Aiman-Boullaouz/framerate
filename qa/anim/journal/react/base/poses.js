@@ -1,0 +1,338 @@
+export const CONTACT = { kick: 0.5, tornado: 0.5, overhand: 0.58, sweep: 0.4, uppercut: 0.6 };
+export const JOINTS = ['spin', 'hips', 'spine', 'head', 'lSh', 'lEl', 'rSh', 'rEl', 'lLeg', 'lKnee', 'rLeg', 'rKnee'];
+
+const TAU = Math.PI * 2;
+const clamp01 = (k) => Math.max(0, Math.min(1, k));
+const mix = (a, b, k) => a.map((v, i) => v + (b[i] - v) * k);
+const ease = (k) => k * k * (3 - 2 * k);
+export const EASE = {
+  smooth: ease,
+  linear: (k) => k,
+  in: (k) => k * k * k,
+  out: (k) => 1 - (1 - k) ** 3,
+  snap: (k) => 1 - (1 - k) ** 5,
+  back: (k) => 1 + 2.70158 * (k - 1) ** 3 + 1.70158 * (k - 1) ** 2,
+  hold: (k) => (k < 1 ? 0 : 1),
+};
+
+function stance(t) {
+  const b = Math.sin(t * 6.2), h = Math.abs(Math.sin(t * 6.2));
+  return {
+    y: 0.035 * h,
+    spin: [0, 0, 0],
+    hips: [0.04, -0.5, 0],
+    spine: [0.2 + b * 0.02, 0.3, 0],
+    head: [0.05, 0.2, 0],
+    lSh: [-1.25, -0.2, 0.15], lEl: [-1.1, 0, 0],
+    rSh: [-0.7, 0.5, -0.35], rEl: [-2.1, 0, 0],
+    lLeg: [-0.85, 0.5, 0.3], lKnee: [1.2 + (1 - h) * 0.2, 0, 0],
+    rLeg: [-0.3, 0.2, -0.35], rKnee: [1.2 + (1 - h) * 0.2, 0, 0],
+  };
+}
+
+function keys(p, a, ks) {
+  a = clamp01(a);
+  let i = 0;
+  while (i < ks.length - 2 && a > ks[i + 1][0]) i++;
+  const [t0, A] = ks[i], [t1, B] = ks[i + 1];
+  const k = (EASE[ks[i + 1][2]] ?? ease)(clamp01((a - t0) / (t1 - t0)));
+  for (const key of new Set([...Object.keys(A), ...Object.keys(B)])) {
+    const va = A[key] ?? p[key], vb = B[key] ?? p[key];
+    p[key] = typeof va === 'number' ? va + (vb - va) * k : mix(va, vb, k);
+  }
+}
+
+const strike = (p, a, A, B) => keys(p, a, [[0, A], [1, B]]);
+
+const TUCK = {
+  hips: [0, 0, 0], spine: [0.95, 0, 0], head: [0.6, 0, 0],
+  lSh: [-1.3, 0, 0.25], lEl: [-1.7, 0, 0], rSh: [-1.3, 0, -0.25], rEl: [-1.7, 0, 0],
+  lLeg: [-2.1, 0, 0.12], lKnee: [2.4, 0, 0], rLeg: [-2.0, 0, -0.12], rKnee: [2.4, 0, 0],
+};
+
+const CROUCH = {
+  hips: [0.1, -0.2, 0], spine: [0.45, 0.1, 0], head: [-0.4, 0, 0],
+  lLeg: [-1.0, 0, 0.3], lKnee: [1.6, 0, 0], rLeg: [-0.4, 0, -0.3], rKnee: [1.5, 0, 0],
+};
+
+function flail(t, k) {
+  return [Math.sin(t * 13) * k, Math.sin(t * 17 + 1) * k, Math.sin(t * 11 + 2) * k];
+}
+
+export function buildPose(name, a, t, phase, poseT = 1) {
+  const p = stance(t);
+  const s = Math.sin(phase), c = Math.cos(phase);
+  switch (name) {
+    case 'walk': {
+      const m = Math.min(1, Math.abs(a));
+      const hop = Math.abs(Math.sin(phase)) * m;
+      p.y = 0.05 * hop;
+      p.lLeg[0] -= s * 0.35 * m; p.rLeg[0] += s * 0.35 * m;
+      p.lKnee[0] += Math.max(0, c) * 0.6 * m; p.rKnee[0] += Math.max(0, -c) * 0.6 * m;
+      p.spine[0] += 0.1 * a; p.spine[1] += s * 0.1 * m;
+      p.lSh[0] += s * 0.18 * m; p.rSh[0] -= s * 0.12 * m;
+      p.head[0] -= 0.05 * a;
+      break;
+    }
+    case 'sidestep': {
+      const m = Math.min(1, Math.abs(a)), d = Math.sign(a) || 1;
+      p.y = 0.06 * Math.abs(s) * m;
+      p.spine[2] = -0.18 * d * m; p.head[2] = 0.1 * d * m;
+      p.hips[2] = 0.08 * d * m;
+      p.lLeg[2] = 0.16 + 0.35 * Math.max(0, s) * m; p.rLeg[2] = -0.2 - 0.35 * Math.max(0, -s) * m;
+      p.lKnee[0] += 0.2 + Math.max(0, -s) * 0.4 * m; p.rKnee[0] += 0.2 + Math.max(0, s) * 0.4 * m;
+      p.lSh[2] += 0.15 * m; p.rSh[2] -= 0.15 * m;
+      break;
+    }
+    case 'jab':
+      strike(p, a, {
+        hips: [0.05, -0.6, 0], spine: [0.15, 0.3, 0], head: [-0.1, 0.2, 0],
+        lSh: [-1.0, -0.2, 0.2], lEl: [-1.9, 0, 0], rSh: [-0.7, 0.55, -0.35], rEl: [-2.2, 0, 0],
+      }, {
+        hips: [0.1, -0.8, 0], spine: [0.2, 0.25, 0], head: [-0.15, 0.4, 0],
+        lSh: [-1.8, 0.05, 0], lEl: [-0.03, 0, 0], rSh: [-0.6, 0.65, -0.35], rEl: [-2.3, 0, 0],
+        lLeg: [-0.85, 0, 0.2], lKnee: [0.9, 0, 0], rLeg: [0.45, 0, -0.26], rKnee: [0.5, 0, 0],
+      });
+      break;
+    case 'cross':
+      strike(p, a, {
+        hips: [0.05, -0.8, 0], spine: [0.15, 0.1, 0], head: [-0.1, 0.55, 0],
+        lSh: [-1.3, -0.2, 0.15], lEl: [-1.0, 0, 0], rSh: [-0.35, 0.3, -0.3], rEl: [-2.45, 0, 0],
+        rLeg: [0.3, 0, -0.26], rKnee: [0.9, 0, 0],
+      }, {
+        y: -0.03, hips: [0.2, 0.45, 0], spine: [0.35, 0.5, 0], head: [-0.4, -0.85, 0],
+        lSh: [-0.5, 0.2, 0.3], lEl: [-2.3, 0, 0], rSh: [-2.0, -0.6, 0], rEl: [-0.02, 0, 0],
+        lLeg: [-1.05, 0, 0.2], lKnee: [1.05, 0, 0], rLeg: [0.7, 0, -0.2], rKnee: [0.05, 0, 0],
+      });
+      break;
+    case 'hook':
+      strike(p, a, {
+        hips: [0.05, -0.8, 0], spine: [0.15, -0.45, 0.05], head: [-0.1, 0.6, 0],
+        lSh: [-1.2, -0.2, 0.2], lEl: [-1.8, 0, 0], rSh: [0, 0.55, -1.3], rEl: [-1.7, 0, 0],
+        lKnee: [1.0, 0, 0], rKnee: [1.0, 0, 0],
+      }, {
+        hips: [0.1, 0.4, 0], spine: [0.25, 0.85, -0.12], head: [-0.2, -0.9, 0.1],
+        lSh: [-0.4, 0.3, 0.6], lEl: [-2.2, 0, 0], rSh: [-0.1, 0.4, -1.45], rEl: [-1.5, 0, 0],
+        lLeg: [-0.7, 0, 0.25], lKnee: [1.0, 0, 0], rLeg: [0.35, 0.6, -0.26], rKnee: [0.45, 0, 0],
+      });
+      break;
+    case 'elbow':
+      strike(p, a, {
+        y: 0.03, hips: [0, -0.8, 0], spine: [-0.05, -0.35, 0.15], head: [-0.05, 0.5, 0],
+        lSh: [-1.5, -0.2, 0.3], lEl: [-0.6, 0, 0], rSh: [-2.9, 0.2, -0.9], rEl: [-2.6, 0, 0],
+        lKnee: [0.6, 0, 0], rKnee: [0.6, 0, 0],
+      }, {
+        y: -0.06, hips: [0.1, 0.35, 0], spine: [0.4, 0.8, -0.15], head: [-0.5, -0.8, 0],
+        lSh: [0.2, 0, 0.5], lEl: [-1.9, 0, 0], rSh: [-1.75, 0.2, -0.3], rEl: [-2.6, 0, 0],
+        lLeg: [-1.0, 0, 0.3], lKnee: [1.4, 0, 0], rLeg: [0.45, 0.5, -0.3], rKnee: [1.0, 0, 0],
+      });
+      break;
+    case 'knee':
+      strike(p, a, {
+        hips: [0.05, -0.6, 0], spine: [0.3, 0.3, 0], head: [-0.2, 0.25, 0],
+        lSh: [-2.0, -0.1, 0.1], lEl: [-0.5, 0, 0], rSh: [-2.0, 0.1, -0.1], rEl: [-0.5, 0, 0],
+        rLeg: [0.55, 0, -0.2], rKnee: [1.3, 0, 0],
+      }, {
+        y: 0.12, hips: [-0.15, 0.35, 0], spine: [0.45, -0.1, 0], head: [-0.45, -0.25, 0],
+        lSh: [-0.35, 0, 0.3], lEl: [-1.9, 0, 0], rSh: [-0.35, 0, -0.3], rEl: [-1.9, 0, 0],
+        lLeg: [0.2, 0, 0.1], lKnee: [0.1, 0, 0], rLeg: [-2.2, 0, -0.05], rKnee: [2.45, 0, 0],
+      });
+      break;
+    case 'uppercut':
+      keys(p, a, [
+        [0, {
+          y: 0, hips: [0.1, -0.5, 0], spine: [0.55, -0.4, 0.1], head: [-0.35, 0.3, 0],
+          lSh: [-0.7, -0.5, 0.3], lEl: [-2.3, 0, 0], rSh: [0.45, 0.2, -0.25], rEl: [-1.7, 0, 0],
+          lLeg: [-0.85, 0, 0.2], lKnee: [1.5, 0, 0], rLeg: [-0.1, 0, -0.2], rKnee: [1.3, 0, 0],
+        }],
+        [CONTACT.uppercut, {
+          y: 0.08, hips: [0, -0.05, 0], spine: [-0.1, 0.3, 0.02], head: [-0.25, -0.15, 0],
+          lSh: [0.1, -0.1, 0.5], lEl: [-1.2, 0, 0], rSh: [-2.3, 0.3, -0.05], rEl: [-0.4, 0, 0],
+          lLeg: [-0.25, 0, 0.08], lKnee: [0.3, 0, 0], rLeg: [-0.85, 0, -0.08], rKnee: [1.6, 0, 0],
+        }, 'out'],
+        [1, {
+          y: 0.12, hips: [-0.05, 0.1, 0], spine: [-0.25, 0.45, 0], head: [-0.2, -0.3, 0],
+          lSh: [0.3, 0, 0.6], lEl: [-0.8, 0, 0], rSh: [-2.8, 0.3, 0], rEl: [-0.25, 0, 0],
+          lLeg: [-0.1, 0, 0.05], lKnee: [0.05, 0, 0], rLeg: [-1.2, 0, -0.05], rKnee: [1.7, 0, 0],
+        }, 'out'],
+      ]);
+      break;
+    case 'hurt': {
+      const f = flail(t, 0.25 * a), d = Math.exp(-poseT * 4);
+      Object.assign(p, {
+        hips: [-0.1, -0.2, 0],
+        spine: [-0.45 - 0.2 * d, 0.3 + f[0] * 0.5, 0.15 * a + f[2] * 0.3], head: [-0.6 - 0.3 * d, 0.4 + f[1], 0.25],
+        lSh: [-0.9 + f[0] * 2, 0, 1.1 + f[1]], lEl: [-0.7 + f[2], 0, 0],
+        rSh: [-0.4 + f[1] * 2, 0, -1.0 + f[2]], rEl: [-1.1 + f[0], 0, 0],
+      });
+      p.lLeg[0] += 0.25; p.lKnee[0] += 0.2; p.rLeg[0] -= 0.1; p.rKnee[0] += 0.4;
+      break;
+    }
+    case 'launch': {
+      const f = flail(t, 1);
+      Object.assign(p, {
+        y: 0, hips: [0, 0, 0], spine: [-0.6, f[0] * 0.2, f[1] * 0.15], head: [-0.6, f[2] * 0.3, 0],
+        lSh: [-2.3 + f[0] * 0.8, 0, 0.9 + f[1] * 0.5], lEl: [-0.5 + f[2] * 0.4, 0, 0],
+        rSh: [-2.1 + f[1] * 0.8, 0, -1.0 + f[2] * 0.5], rEl: [-0.6 + f[0] * 0.4, 0, 0],
+        lLeg: [-0.9 + f[2] * 0.5, 0, 0.25], lKnee: [1.4 + f[0] * 0.4, 0, 0],
+        rLeg: [0.3 + f[1] * 0.5, 0, -0.2], rKnee: [0.7 + f[2] * 0.4, 0, 0],
+      });
+      break;
+    }
+    case 'ko':
+      Object.assign(p, {
+        y: 0, hips: [-1.52, 0.1, 0], spine: [-0.05, 0.1, 0.1], head: [-0.25, 0.6, 0],
+        lSh: [-0.3, 0, 1.9], lEl: [-0.6, 0, 0], rSh: [-2.2, 0, -0.9], rEl: [-0.25, 0, 0],
+        lLeg: [-0.75, 0, 0.3], lKnee: [1.3, 0, 0], rLeg: [0, 0, -0.25], rKnee: [0.05, 0, 0],
+      });
+      break;
+    case 'windup': {
+      const q = Math.sin(t * 70) * 0.03 * a;
+      Object.assign(p, CROUCH, {
+        y: 0, spine: [0.5, 0, q], lSh: [0.25, -0.2, 0.45], lEl: [-1.9, 0, 0], rSh: [0.25, 0.2, -0.45], rEl: [-1.9, 0, 0],
+      });
+      break;
+    }
+    case 'blink':
+    case 'dash': {
+      const k = name === 'blink' ? 1 : ease(clamp01(a / 0.25));
+      const coil = { ...CROUCH, y: 0, spine: [0.5, 0.3, 0], lSh: [0.4, 0, 0.3], lEl: [-1.0, 0, 0], rSh: [0.6, 0, -0.3], rEl: [-1.2, 0, 0] };
+      const streak = {
+        y: -0.05, hips: [0.75, 0, 0], spine: [0.45, -0.2, 0], head: [-1.0, 0.2, 0],
+        lSh: [-2.7, 0.1, 0.05], lEl: [-0.05, 0, 0], rSh: [0.2, 0.2, -0.35], rEl: [-0.2, 0, 0],
+        lLeg: [-1.95, 0, 0.12], lKnee: [1.5, 0, 0], rLeg: [0.45, 0, -0.1], rKnee: [0.05, 0, 0],
+      };
+      keys(p, k, [[0, coil], [1, streak]]);
+      break;
+    }
+    case 'overhand': {
+      const up = { lSh: [-2.95, 0, 0.15], lEl: [-0.5, 0, 0], rSh: [-2.95, 0, -0.15], rEl: [-0.5, 0, 0] };
+      keys(p, a, [
+        [0, {}],
+        [0.15, { ...CROUCH, y: 0, lSh: [0.6, 0, 0.4], lEl: [-0.6, 0, 0], rSh: [0.6, 0, -0.4], rEl: [-0.6, 0, 0] }],
+        [0.38, {
+          ...up, y: 0.5, hips: [0, -0.1, 0], spine: [-0.4, 0, 0], head: [-0.15, 0, 0],
+          lLeg: [-1.3, 0, 0.2], lKnee: [1.9, 0, 0], rLeg: [-0.5, 0, -0.15], rKnee: [1.6, 0, 0],
+        }],
+        [0.58, {
+          y: 0, hips: [0.3, -0.1, 0], spine: [0.8, 0, 0], head: [-0.8, 0, 0],
+          lSh: [-1.75, 0, 0.12], lEl: [-0.1, 0, 0], rSh: [-1.75, 0, -0.12], rEl: [-0.1, 0, 0],
+          lLeg: [-1.1, 0, 0.35], lKnee: [1.4, 0, 0], rLeg: [0.1, 0, -0.35], rKnee: [1.1, 0, 0],
+        }],
+        [1, {
+          y: 0, hips: [0.15, -0.2, 0], spine: [0.7, 0.1, 0], head: [-0.6, 0, 0],
+          lSh: [-1.2, 0, 0.3], lEl: [-0.3, 0, 0], rSh: [-1.15, 0, -0.3], rEl: [-0.3, 0, 0],
+          lLeg: [-0.95, 0, 0.3], lKnee: [1.3, 0, 0], rLeg: [0.05, 0, -0.3], rKnee: [1.0, 0, 0],
+        }],
+      ]);
+      break;
+    }
+    case 'tornado': {
+      const kick = {
+        y: 0.35, hips: [0, 0, 0.35], spine: [0.1, 0, 0.55], head: [-0.2, 0, -0.5],
+        lSh: [-0.4, 0, 1.7], lEl: [-0.4, 0, 0], rSh: [-0.6, 0, -1.2], rEl: [-1.6, 0, 0],
+        lLeg: [-0.5, 0, 0.1], lKnee: [1.6, 0, 0], rLeg: [0, 0, -1.65], rKnee: [0.05, 0, 0],
+      };
+      const wind = { ...CROUCH, y: 0, spine: [0.4, -0.8, 0], lSh: [-0.7, -0.6, 0.6], lEl: [-1.8, 0, 0], rSh: [-0.2, 0.4, -0.5], rEl: [-1.6, 0, 0] };
+      const land = { ...CROUCH, y: 0, spine: [0.35, 0, 0.1], lSh: [-0.8, 0, 0.6], lEl: [-1.2, 0, 0], rSh: [-0.6, 0, -0.6], rEl: [-1.4, 0, 0] };
+      const q = Math.PI / 2;
+      keys(p, a, [
+        [0, { spin: [0, 0, 0] }],
+        [0.25, { ...wind, spin: [0, -0.4, 0] }],
+        [0.3, { ...wind, spine: [0.45, -0.9, 0], spin: [0, -0.45, 0] }, 'out'],
+        [0.375, { ...kick, y: 0.3, spin: [0, 0.3, 0] }, 'linear'],
+        [0.5, { ...kick, spin: [0, q, 0] }, 'linear'],
+        [0.575, { ...kick, spin: [0, q + 1.8, 0] }, 'linear'],
+        [0.625, { ...kick, y: 0.3, rLeg: [-0.5, 0, -1.1], rKnee: [1.0, 0, 0], spin: [0, q + 3, 0] }, 'linear'],
+        [0.675, { ...kick, y: 0.2, rLeg: [-0.9, 0, -0.45], rKnee: [2.1, 0, 0], spin: [0, q + 4, 0] }, 'linear'],
+        [0.725, { ...land, spin: [0, q + 4.6, 0] }, 'linear'],
+        [0.775, { ...land, spine: [0.3, 0, 0.05], spin: [0, TAU, 0] }, 'out'],
+        [1, { spin: [0, TAU, 0] }],
+      ]);
+      break;
+    }
+    case 'kick': {
+      keys(p, a, [
+        [0, {}],
+        [0.2, {
+          y: 0, hips: [-0.05, -0.2, 0], spine: [0.3, 0.1, 0], lSh: [-0.6, 0, 0.5], rSh: [-0.4, 0, -0.5],
+          lLeg: [-0.3, 0, 0.12], lKnee: [0.9, 0, 0], rLeg: [-1.5, 0, -0.05], rKnee: [2.2, 0, 0],
+        }],
+        [0.45, {
+          y: 0.18, hips: [-0.15, -0.05, 0], spine: [-0.45, 0, 0], head: [0.15, 0, 0],
+          lSh: [0.5, 0, 1.0], lEl: [-0.3, 0, 0], rSh: [0.6, 0, -1.1], rEl: [-0.3, 0, 0],
+          lLeg: [0.15, 0, 0.08], lKnee: [0.1, 0, 0], rLeg: [-2.65, 0, -0.05], rKnee: [0.05, 0, 0],
+        }],
+        [0.7, {
+          y: 0.2, hips: [-0.15, -0.05, 0], spine: [-0.5, 0, 0], head: [0.2, 0, 0],
+          lSh: [0.4, 0, 1.2], lEl: [-0.3, 0, 0], rSh: [0.5, 0, -1.2], rEl: [-0.3, 0, 0],
+          lLeg: [0.2, 0, 0.08], lKnee: [0.05, 0, 0], rLeg: [-2.85, 0, -0.05], rKnee: [0.1, 0, 0],
+        }],
+        [1, { y: 0, rLeg: [-0.9, 0, -0.1], rKnee: [1.6, 0, 0], spine: [0.1, 0.2, 0] }],
+      ]);
+      break;
+    }
+    case 'sweep': {
+      const low = {
+        y: -0.5, hips: [0.3, 0, 0.2], spine: [0.55, 0, 0.3], head: [-0.5, 0, -0.25],
+        lSh: [0.15, 0, 0.75], lEl: [-0.1, 0, 0], rSh: [-0.6, 0, -0.9], rEl: [-1.2, 0, 0],
+        lLeg: [-1.6, 0, 0.35], lKnee: [2.3, 0, 0], rLeg: [0, 0, -1.35], rKnee: [0.05, 0, 0],
+      };
+      const tuck = { rLeg: [-1.2, 0, -0.4], rKnee: [1.8, 0, 0] };
+      keys(p, a, [
+        [0, { spin: [0, 0, 0] }],
+        [0.12, { ...low, ...tuck, spin: [0, -0.4, 0] }],
+        [0.22, { ...low, spin: [0, 0, 0] }],
+        [0.4, { ...low, spin: [0, Math.PI / 2, 0] }],
+        [0.58, { ...low, spin: [0, Math.PI, 0] }],
+        [0.76, { ...low, spin: [0, Math.PI * 1.5, 0] }],
+        [0.9, { ...low, ...tuck, spin: [0, TAU - 0.2, 0] }],
+        [1, { spin: [0, TAU, 0] }],
+      ]);
+      break;
+    }
+    case 'stumble': {
+      const w = Math.sin(t * 15), v = Math.sin(t * 9 + 1);
+      Object.assign(p, {
+        y: 0, hips: [0.15, -0.3 + v * 0.3, w * 0.15 * a],
+        spine: [0.35 + v * 0.15, 0.2, -0.35 * w * a], head: [-0.2, -0.3 * v, 0.4 * w * a],
+        lSh: [-1.4 + Math.sin(t * 18) * 1.2, 0, 1.2 + w * 0.4], lEl: [-0.6, 0, 0],
+        rSh: [-1.0 + Math.cos(t * 18) * 1.2, 0, -1.3 + v * 0.4], rEl: [-0.8, 0, 0],
+        lLeg: [-0.6 + v * 0.35, 0, 0.35], lKnee: [0.9, 0, 0], rLeg: [0.3 - v * 0.35, 0, -0.05 + w * 0.2], rKnee: [0.8 + Math.max(0, w) * 0.8, 0, 0],
+      });
+      break;
+    }
+    case 'counter': {
+      const h = (1 + Math.sin(t * 5)) / 2;
+      keys(p, a, [[0, {}], [1, {
+        y: -0.08 - 0.03 * h, hips: [0.05, -0.75, 0], spine: [-0.08 + 0.06 * h, 0.4, 0], head: [0.04 * h, 0.3, 0],
+        lSh: [-1.85 + 0.08 * h, 0.15, 0.2], lEl: [-0.45, 0, 0], rSh: [-1.3 + 0.06 * h, 0.6, -0.3], rEl: [-2.45, 0, 0],
+        lLeg: [-0.55, 0, 0.45], lKnee: [1.25 + 0.12 * h, 0, 0], rLeg: [0.2, 0, -0.45], rKnee: [1.15 + 0.12 * h, 0, 0],
+      }, 'out']]);
+      break;
+    }
+    case 'ready': {
+      const k = clamp01(a), q = Math.sin(t * 60) * 0.04 * k, h = Math.sin(t * 9) * 0.06 * k;
+      Object.assign(p, {
+        y: -0.03 * k, hips: [0.05, -0.45, q], spine: [0.05 + 0.1 * k + h, -0.05, q], head: [-0.2 - h, 0.5, 0],
+        lSh: [-1.55, 0.3, 0.1], lEl: [-0.08, 0, q], rSh: [0.95 + 0.25 * k + h, 0.2, -0.45], rEl: [-2.2 - 0.25 * k, 0, q * 3],
+        lLeg: [-0.45, 0, 0.6 + 0.1 * k], lKnee: [1.1 + 0.25 * k, 0, 0], rLeg: [-0.1, 0, -0.6 - 0.1 * k], rKnee: [0.8 + 0.25 * k, 0, 0],
+      });
+      break;
+    }
+    case 'roll':
+    case 'flip':
+    case 'sideroll': {
+      const d = name === 'flip' ? -1 : 1, axis = name === 'sideroll' ? 2 : 0;
+      const k = clamp01(name === 'sideroll' ? Math.abs(a) : a), sg = name === 'sideroll' ? (Math.sign(a) || 1) : d;
+      const r = ease(clamp01((k - 0.12) / 0.76));
+      const spin = [0, 0, 0];
+      spin[axis] = r * TAU * sg;
+      keys(p, k, [[0, {}], [0.15, TUCK], [0.85, TUCK], [1, {}]]);
+      p.spin = spin;
+      p.y = name === 'flip' ? 0.35 * Math.sin(Math.PI * r) : 0;
+      break;
+    }
+  }
+  return p;
+}

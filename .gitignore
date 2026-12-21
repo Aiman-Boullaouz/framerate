@@ -1,0 +1,7 @@
+node_modules
+dist
+qa/out
+.DS_Store
+qa/anim/journal/**/*.png
+.claude/settings.local.json
+.env*

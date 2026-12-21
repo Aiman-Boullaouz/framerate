@@ -1,0 +1,16 @@
+# stance / walk / planting (builder "stance")
+
+Metrics from scratchpad loco.mjs (fighter frame): lat = side-to-side foot distance, fb = front-back, hipY = hips bone height, lean = hips->head angle from vertical (+ = forward), hipFwd = hips ahead of feet midpoint.
+
+baseline | idle lat 0.26 fb 0.73 hipY 0.73 lean +8 hipFwd 0.24 (rear leg locked straight by IK, lunge) | fwd walk fb 0.03..1.26 hipY 0.54..0.90 slide 0.06 | back fb 0.25..1.42 hipY 0.46..0.89 | strafe lat 0.01..0.69 hipY 0.50..0.81 slide 0.08
+pass 1 | stance(): both knees 1.2, rear thigh slightly forward so rear ankle reaches floor unplanted, legs yawed back to face forward, abduction 0.3/-0.35, spine 0.2, chin down | qa/out/loco_mode-idle_every-8_label-stance (+ view-front) lat 0.41 fb 0.48 hipY 0.77..0.82 lean +10 hipFwd 0.13, feet both y 0.08 | keep | locomotion shuffle
+pass 2 | locomotion: lead = min(dur, thr/2/speed) (feet straddle home instead of always landing 0.32 m ahead), landing spot fixed at step start (to + vel*dur), STRIDE 0.3, LIFT 0.07 | fwd fb 0.37..0.95 slide 0.012 | keep | feet still alternate (run), not step-drag
+pass 3 | step-drag: travel-side foot leads, other foot follows once lead s > 0.15 (REST threshold), non-lead can't start a fresh step; lead lands +10% / trail -10% so both-planted fb = rest; walk/sidestep poses lose leg swing and hop (locomotion owns feet/bob), walk leans forward 0.06 both ways | fwd fb 0.27..0.67 (steady 0.49..0.67), back 0.39..0.67, strafe lat 0.17..0.47 / left 0.35..0.71, hipY 0.72..0.82, slide <= 0.012 | keep | dodge glide
+pass 4 | step landing tracks the moving target until s 0.6, then freezes (no touchdown slide); fixes startup lunge from under-predicted first step | fwd fb 0.33..0.69 hipY 0.74..0.82, back fb 0.41..0.70, strafe lat 0.26..0.54 / left 0.38..0.68, slide <= 0.015 | keep | dodge + planting check
+pass 5 | dodge glide: capped lead (pass 2) + BLEND_IN 20 + per-foot planting | dodge back strip slide 0/0 (was 0.41/0.70), side dodge 0.024; attacks (jab, cross, hook, elbow, knee, kick standing foot) slide <= 0.017 (was 0.10-0.16), hurt victim 0.003 (was 0.18); qa/out/move_key-KeyE_label-stance{1..14}, move_key-KeyE_who-cpu_dist-1.2_label-stancehurt | keep | final strips
+pass 6 | final look: idle/fwd/back/strafe strips label=final, tornado + catch-all re-check, build ok | stop: fresh look finds nothing worth a pass in scope
+
+## second pass (user: "sturdy but stiff, walk looks like hops")
+pass 7 | strict alternation (no overlap) + hip shift/sway + spine counter + heel-toe roll | both-air 0 but fb 0.03..0.94, hips dip to 0.62 (alternating at 3.2 m/s = running gait, stance stretches ±v*dur) | discard alternation, keep shift/sway/roll
+pass 8 | step-drag with the lead foot alone for half its step (FOLLOW 0.5), STRIDE 0.2, BOB 0.012, LIFT 0.08; front foot always leads (move > 0.15 m/s fixes rear-first start); swept FOLLOW 0.3/0.45/0.6 x stride 0.15/0.25 | fwd both-air 5/60 (was 21/60), fb 0.27..0.78, hipY 0.76..0.79 (was 0.74..0.82), head 1.36..1.40 (was 1.35..1.43), slide <= 0.006 | keep
+pass 9 | idle: smooth 1.1 Hz bounce (was |sin| 2 Hz cusp), 3.7 s weight shift (pose hip yaw/roll + spine counter, locomotion moves hips 2 cm side to side), guard breathing | idle hipY 0.77..0.79 (was 0.77..0.82), head 1.38..1.41 | keep

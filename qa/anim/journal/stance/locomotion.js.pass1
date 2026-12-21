@@ -1,0 +1,160 @@
+import * as THREE from 'three';
+
+const PLANT = new Set(['idle', 'walk', 'sidestep', 'recover', 'stumble', 'fumble', 'stagger', 'guard', 'ready', 'windup']);
+const STRIDE = 0.2, REST = 0.08, TURN = 0.6, LIFT = 0.1, SNAP = 1, BOB = 0.03, MAX_DROP = 0.3, WIDTH = 0.07;
+const BLEND_IN = 8, BLEND_OUT = 20, HOME_RATE = 3, VEL_RATE = 10;
+const stepDur = (speed) => Math.min(0.22, Math.max(0.1, 0.22 - speed * 0.04));
+const UP = new THREE.Vector3(0, 1, 0), Z = new THREE.Vector3(0, 0, 1);
+const TAU = Math.PI * 2;
+const wrap = (a) => a - TAU * Math.round(a / TAU);
+const smooth = (s) => s * s * (3 - 2 * s);
+const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), H = new THREE.Vector3(), K = new THREE.Vector3();
+const qa = new THREE.Quaternion(), qb = new THREE.Quaternion(), qc = new THREE.Quaternion(), m = new THREE.Matrix4();
+
+function aim(bone, child, target) {
+  bone.getWorldPosition(a);
+  child.getWorldPosition(b).sub(a).normalize();
+  c.copy(target).sub(a).normalize();
+  qa.setFromUnitVectors(b, c);
+  bone.getWorldQuaternion(qb).premultiply(qa);
+  bone.parent.getWorldQuaternion(qc).invert();
+  bone.quaternion.copy(qc.multiply(qb));
+  bone.updateWorldMatrix(false, true);
+}
+
+export function createLocomotion(rig) {
+  const { root, legs } = rig;
+  const hips = rig.bones.hips;
+  let mesh = null;
+  root.traverse((o) => { if (o.isSkinnedMesh && !mesh) mesh = o; });
+  root.updateWorldMatrix(true, true);
+  const feet = ['l', 'r'].map((k) => {
+    const L = legs[k], rest = new THREE.Quaternion(), bind = new THREE.Vector3();
+    const i = mesh ? mesh.skeleton.bones.indexOf(L.foot) : -1;
+    if (i >= 0) m.copy(mesh.skeleton.boneInverses[i]).invert().decompose(bind, rest, a);
+    else {
+      root.worldToLocal(L.foot.getWorldPosition(bind));
+      L.foot.getWorldQuaternion(rest).premultiply(root.getWorldQuaternion(qa).invert());
+    }
+    return {
+      up: L.up, shin: L.shin, foot: L.foot,
+      A: L.upLen ?? L.up.getWorldPosition(a).distanceTo(L.shin.getWorldPosition(b)),
+      B: L.shinLen ?? L.shin.getWorldPosition(a).distanceTo(L.foot.getWorldPosition(b)),
+      rest, restInv: rest.clone().invert(), ankle: Math.max(0.02, bind.y), side: Math.sign(bind.x) || (k === 'l' ? 1 : -1),
+      pos: new THREE.Vector3(), from: new THREE.Vector3(), to: new THREE.Vector3(), T: new THREE.Vector3(),
+      hx: 0, hz: 0, hy: 0, rx: 0, rz: 0, ry: 0, yaw: 0, fromYaw: 0, toYaw: 0, ty: 0, s: -1, q: [new THREE.Quaternion(), new THREE.Quaternion(), new THREE.Quaternion()],
+    };
+  });
+  const P = new THREE.Vector3(), last = new THREE.Vector3(), vel = new THREE.Vector3();
+  const base = new THREE.Vector3(), written = new THREE.Vector3(NaN);
+  let w = 1, init = false, was = true, lastSide = 1;
+
+  return {
+    update(dt, name) {
+      const plant = PLANT.has(name), live = dt > 0, h = Math.min(dt, 0.1);
+      if (hips.position.equals(written)) hips.position.copy(base);
+      else base.copy(hips.position);
+      if (live) w += ((plant ? 1 : 0) - w) * (1 - Math.exp(-h * (plant ? BLEND_IN : BLEND_OUT)));
+      const k = live ? w : plant ? 1 : 0;
+      root.updateWorldMatrix(true, true);
+      root.getWorldPosition(P);
+      const yaw = Math.atan2(a.copy(Z).applyQuaternion(root.getWorldQuaternion(qa)).x, a.z);
+      const jump = !init || Math.hypot(P.x - last.x, P.z - last.z) > SNAP;
+      if (live) {
+        if (jump) vel.set(0, 0, 0);
+        else vel.lerp(a.subVectors(P, last).setY(0).divideScalar(dt), 1 - Math.exp(-h * VEL_RATE));
+        last.copy(P);
+      }
+      const speed = vel.length(), dur = stepDur(speed);
+      for (const f of feet) {
+        f.foot.getWorldPosition(a).sub(P).applyAxisAngle(UP, -yaw);
+        f.rx = a.x; f.rz = a.z;
+        a.copy(Z).applyQuaternion(f.foot.getWorldQuaternion(qb).multiply(f.restInv));
+        f.ry = wrap(Math.atan2(a.x, a.z) - yaw);
+        if (!init) { f.hx = f.rx; f.hz = f.rz; f.hy = f.ry; }
+        else if (live) {
+          const r = 1 - Math.exp(-h * HOME_RATE);
+          f.hx += (f.rx - f.hx) * r; f.hz += (f.rz - f.hz) * r; f.hy += wrap(f.ry - f.hy) * r;
+        }
+        const hx = live ? f.hx : f.rx, hz = live ? f.hz : f.rz;
+        f.to.set(f.side * Math.max(WIDTH, hx * f.side), 0, hz).applyAxisAngle(UP, yaw).add(P).addScaledVector(vel, dur);
+        f.to.y = f.ankle;
+        f.toYaw = yaw + (live ? f.hy : f.ry);
+      }
+      if (live && plant) {
+        if (!was) for (const f of feet) {
+          f.foot.getWorldPosition(a);
+          f.pos.set(a.x + (f.pos.x - a.x) * k, f.ankle, a.z + (f.pos.z - a.z) * k);
+          f.s = -1;
+        }
+        let stepping = null, best = null, score = 0;
+        for (const f of feet) {
+          if (jump || f.pos.distanceTo(f.to) > SNAP) { f.pos.copy(f.to); f.yaw = f.toYaw; f.s = -1; continue; }
+          if (f.s >= 0) { stepping = f; continue; }
+          const err = Math.hypot(f.pos.x - f.to.x, f.pos.z - f.to.z), turn = Math.abs(wrap(f.yaw - f.toYaw));
+          const sc = Math.max(err / (speed > 0.4 ? STRIDE : REST), turn / TURN) + (f.side !== lastSide ? 0.05 : 0);
+          if (sc > 1 && sc > score) { best = f; score = sc; }
+        }
+        if (!stepping && best) {
+          stepping = best;
+          best.s = 0; best.from.copy(best.pos); best.fromYaw = best.yaw;
+          lastSide = best.side;
+        }
+        if (stepping) {
+          const f = stepping;
+          f.s = Math.min(1, f.s + h / dur);
+          const e = smooth(f.s);
+          f.pos.lerpVectors(f.from, f.to, e);
+          f.pos.y = f.ankle + Math.sin(Math.PI * f.s) * LIFT * Math.min(1, 0.3 + f.from.distanceTo(f.to) / 0.3);
+          f.yaw = f.fromYaw + wrap(f.toYaw - f.fromYaw) * e;
+          if (f.s >= 1) f.s = -1;
+        }
+      }
+      if (live) was = plant;
+      init = true;
+      if (k < 1e-3) { written.copy(hips.position); return; }
+      for (const f of feet) {
+        if (live) f.T.copy(f.pos), f.ty = f.yaw;
+        else if (f.pos.distanceTo(f.to) < SNAP) f.T.copy(f.pos), f.ty = f.yaw;
+        else f.T.copy(f.to), f.ty = f.toYaw;
+      }
+      let drop = 0;
+      for (const f of feet) {
+        f.up.getWorldPosition(a);
+        const R = (f.A + f.B) * 0.97, hd = Math.hypot(a.x - f.T.x, a.z - f.T.z);
+        drop = Math.max(drop, a.y - f.T.y - Math.sqrt(Math.max(0, R * R - hd * hd)));
+      }
+      const st = feet.find((f) => f.s >= 0);
+      drop = Math.min(MAX_DROP, Math.max(0, drop) + BOB * Math.min(1, speed / 3) * (st ? 1 - Math.sin(Math.PI * st.s) : 1));
+      hips.getWorldPosition(a);
+      a.y -= drop * k;
+      hips.position.copy(hips.parent.worldToLocal(a));
+      hips.updateWorldMatrix(false, true);
+      written.copy(hips.position);
+      for (const f of feet) {
+        f.q[0].copy(f.up.quaternion); f.q[1].copy(f.shin.quaternion); f.q[2].copy(f.foot.quaternion);
+        f.up.getWorldPosition(H);
+        const axis = b.subVectors(f.T, H);
+        const d = Math.min(Math.max(axis.length(), Math.abs(f.A - f.B) + 1e-3), (f.A + f.B) * 0.999);
+        axis.normalize();
+        const pole = c.set(Math.sin(f.ty), 0, Math.cos(f.ty));
+        pole.addScaledVector(axis, -pole.dot(axis));
+        if (pole.lengthSq() < 1e-6) pole.set(Math.sin(yaw), 0, Math.cos(yaw));
+        pole.normalize();
+        const x = (f.A * f.A - f.B * f.B + d * d) / (2 * d), y = Math.sqrt(Math.max(0, f.A * f.A - x * x));
+        const knee = K.copy(H).addScaledVector(axis, x).addScaledVector(pole, y);
+        const ankle = H.addScaledVector(axis, d);
+        aim(f.up, f.shin, knee);
+        aim(f.shin, f.foot, ankle);
+        qa.setFromAxisAngle(UP, f.ty).multiply(f.rest);
+        f.foot.quaternion.copy(f.shin.getWorldQuaternion(qb).invert().multiply(qa));
+        if (k < 1) {
+          f.up.quaternion.slerpQuaternions(f.q[0], qa.copy(f.up.quaternion), k);
+          f.shin.quaternion.slerpQuaternions(f.q[1], qa.copy(f.shin.quaternion), k);
+          f.foot.quaternion.slerpQuaternions(f.q[2], qa.copy(f.foot.quaternion), k);
+        }
+        f.up.updateWorldMatrix(false, true);
+      }
+    },
+  };
+}
